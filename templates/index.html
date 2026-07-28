@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SpendSense</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+    :root {
+        --bg: #0d0b14;
+        --panel: #15121f;
+        --panel-border: #26203a;
+        --accent: #a78bfa;
+        --accent-dim: #7c5cd6;
+        --text: #e9e6f2;
+        --text-dim: #948ea8;
+        --user-bubble: #2a1f45;
+        --bot-bubble: #1a1728;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        background: var(--bg);
+        background-image:
+            radial-gradient(circle at 15% 10%, rgba(167,139,250,0.08), transparent 40%),
+            radial-gradient(circle at 85% 90%, rgba(124,92,214,0.06), transparent 40%);
+        color: var(--text);
+        min-height: 100vh;
+    }
+
+    .container {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 24px 80px;
+    }
+
+    header {
+        text-align: center;
+        margin-bottom: 36px;
+    }
+
+    header h1 {
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        margin: 0;
+        background: linear-gradient(135deg, var(--text) 30%, var(--accent) 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    header p {
+        color: var(--text-dim);
+        font-size: 14px;
+        margin-top: 8px;
+    }
+
+    .panel {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 14px;
+        padding: 24px;
+        margin-bottom: 20px;
+    }
+
+    .upload-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    input[type="file"] {
+        color: var(--text-dim);
+        font-size: 13px;
+        flex: 1;
+        min-width: 180px;
+    }
+
+    button {
+        background: var(--accent-dim);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease;
+    }
+
+    button:hover {
+        background: var(--accent);
+    }
+
+    #upload-result {
+        margin-top: 16px;
+        font-size: 13px;
+        color: var(--text-dim);
+        display: none;
+    }
+
+    #upload-result strong {
+        color: var(--accent);
+    }
+
+    #chart-section {
+        display: none;
+    }
+
+    #chart-section h3, #chat-section h3 {
+        margin: 0 0 16px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    canvas {
+        max-height: 260px;
+    }
+
+    #chat-section {
+        display: none;
+    }
+
+    .chat-input-row {
+        display: flex;
+        gap: 10px;
+    }
+
+    #chat-box {
+        flex: 1;
+        background: var(--bot-bubble);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 12px 14px;
+        color: var(--text);
+        font-size: 14px;
+        outline: none;
+    }
+
+    #chat-box:focus {
+        border-color: var(--accent-dim);
+    }
+
+    #chat-box::placeholder {
+        color: var(--text-dim);
+    }
+
+    #chat-history {
+        margin-top: 18px;
+        max-height: 380px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .message {
+        padding: 11px 15px;
+        border-radius: 10px;
+        font-size: 14px;
+        line-height: 1.45;
+        max-width: 85%;
+    }
+
+    .user-message {
+        background: var(--user-bubble);
+        align-self: flex-end;
+        border: 1px solid var(--accent-dim);
+    }
+
+    .bot-message {
+        background: var(--bot-bubble);
+        align-self: flex-start;
+        border: 1px solid var(--panel-border);
+    }
+
+    .loading {
+        color: var(--text-dim);
+        font-style: italic;
+    }
+
+    .empty-state {
+        text-align: center;
+        color: var(--text-dim);
+        font-size: 13px;
+        padding: 20px 0;
+    }
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>SpendSense</h1>
+        <p>Upload a transaction CSV and ask questions about your spending</p>
+    </header>
+
+    <div class="panel">
+        <div class="upload-row">
+            <input type="file" id="fileInput" accept=".csv">
+            <button onclick="uploadFile()">Upload</button>
+        </div>
+        <div id="upload-result"></div>
+    </div>
+
+    <div class="panel" id="chart-section">
+        <h3>Spending by category</h3>
+        <canvas id="categoryChart"></canvas>
+    </div>
+
+    <div class="panel" id="chat-section">
+        <h3>Ask about your spending</h3>
+        <div class="chat-input-row">
+            <input type="text" id="chat-box" placeholder="e.g. How much did I spend on food in June?" onkeypress="handleKeyPress(event)">
+            <button onclick="sendQuestion()">Ask</button>
+        </div>
+        <div id="chat-history">
+            <div class="empty-state" id="chat-empty">Ask your first question above</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let categoryChart = null;
+
+    async function uploadFile() {
+        const fileInput = document.getElementById('fileInput');
+        const resultDiv = document.getElementById('upload-result');
+        const chatSection = document.getElementById('chat-section');
+        const chartSection = document.getElementById('chart-section');
+
+        if (!fileInput.files.length) {
+            alert('Please select a CSV file first');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        const response = await fetch('/upload', { method: 'POST', body: formData });
+        const data = await response.json();
+
+        resultDiv.style.display = 'block';
+        if (data.error) {
+            resultDiv.innerHTML = `<strong>Error:</strong> ${data.error}`;
+            return;
+        }
+
+        resultDiv.innerHTML = `<strong>${data.message}</strong> — ${data.row_count} transactions loaded`;
+        chatSection.style.display = 'block';
+        chartSection.style.display = 'block';
+
+        await loadChart();
+    }
+
+    async function loadChart() {
+        const response = await fetch('/summary');
+        const data = await response.json();
+        if (data.error) return;
+
+        const ctx = document.getElementById('categoryChart').getContext('2d');
+        if (categoryChart) categoryChart.destroy();
+
+        const purpleShades = ['#a78bfa', '#8b6ce8', '#7c5cd6', '#6b4dc4', '#5a3fb0', '#4a339c', '#3d2a85'];
+
+        categoryChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: data.categories,
+                datasets: [{
+                    data: data.amounts,
+                    backgroundColor: data.categories.map((_, i) => purpleShades[i % purpleShades.length]),
+                    borderRadius: 6,
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#948ea8' }, grid: { color: '#26203a' } },
+                    y: { ticks: { color: '#948ea8' }, grid: { color: '#26203a' } }
+                }
+            }
+        });
+    }
+
+    function handleKeyPress(event) {
+        if (event.key === 'Enter') sendQuestion();
+    }
+
+    async function sendQuestion() {
+        const chatBox = document.getElementById('chat-box');
+        const chatHistory = document.getElementById('chat-history');
+        const emptyState = document.getElementById('chat-empty');
+        const question = chatBox.value.trim();
+
+        if (!question) return;
+        if (emptyState) emptyState.remove();
+
+        chatHistory.innerHTML += `<div class="message user-message">${question}</div>`;
+        chatBox.value = '';
+
+        const loadingId = 'loading-' + Date.now();
+        chatHistory.innerHTML += `<div class="message bot-message loading" id="${loadingId}">Thinking...</div>`;
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: question })
+            });
+
+            const data = await response.json();
+            const loadingElement = document.getElementById(loadingId);
+
+            if (data.error) {
+                loadingElement.textContent = `Error: ${data.error}`;
+            } else {
+                loadingElement.textContent = data.answer;
+            }
+            loadingElement.classList.remove('loading');
+        } catch (err) {
+            document.getElementById(loadingId).textContent = 'Something went wrong. Is the server running?';
+        }
+
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+    }
+</script>
+</body>
+</html>
